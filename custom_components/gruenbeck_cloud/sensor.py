@@ -38,6 +38,20 @@ from .models import GruenbeckCloudEntity
 _LOGGER = logging.getLogger(__name__)
 
 
+# The measurement services load the complete history (years of daily values)
+# into the device object. Exposing all of it as attribute exceeds the
+# recorder limit of 16 KB, so only the most recent days are shown.
+DAILY_USAGE_DAYS = 7
+
+
+def _recent_daily_usage(entries: list[Any] | None) -> list[dict[str, Any]] | None:
+    """Return the most recent daily usage entries as dicts."""
+    if entries is None:
+        return None
+    recent = sorted(entries, key=lambda item: item.date, reverse=True)
+    return [item.to_dict() for item in recent[:DAILY_USAGE_DAYS]]
+
+
 @dataclass(frozen=True, kw_only=True)
 class GruenbeckCloudEntityDescription(SensorEntityDescription):
     """Describes a Grünbeck Cloud entity."""
@@ -96,11 +110,7 @@ SENSORS: tuple[GruenbeckCloudEntityDescription, ...] = (
         device_class=SensorDeviceClass.WATER,
         state_class=SensorStateClass.TOTAL_INCREASING,
         value_fn=lambda device: device.realtime.soft_water_quantity,
-        extra_attr_fn=lambda device: {
-            "daily_usage": [daily.to_dict() for daily in device.water]  # type: ignore[attr-defined]  # noqa: E501
-            if device.water is not None
-            else None
-        },
+        extra_attr_fn=lambda device: {"daily_usage": _recent_daily_usage(device.water)},
     ),
     # Regeneration counter
     GruenbeckCloudEntityDescription(
@@ -149,11 +159,7 @@ SENSORS: tuple[GruenbeckCloudEntityDescription, ...] = (
         # TOTAL_INCREASING and WEIGHT is not possible
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda device: device.realtime.salt_consumption,
-        extra_attr_fn=lambda device: {
-            "daily_usage": [daily.to_dict() for daily in device.salt]  # type: ignore[attr-defined]  # noqa: E501
-            if device.salt is not None
-            else None
-        },
+        extra_attr_fn=lambda device: {"daily_usage": _recent_daily_usage(device.salt)},
     ),
     # Regeneration step
     GruenbeckCloudEntityDescription(
