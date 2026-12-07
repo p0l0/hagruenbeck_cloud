@@ -6,6 +6,7 @@ import contextlib
 from datetime import datetime, timedelta
 import json
 import logging
+import re
 from typing import Any
 
 from aiohttp import WSMsgType
@@ -45,14 +46,22 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# URLs in error messages may carry access tokens as query parameters
+_URL_QUERY = re.compile(r"(\w+://[^\s'\"?]+)\?[^\s'\"]*")
+
+
+def _redact(err: BaseException) -> str:
+    """Return the error message without URL query parameters."""
+    return _URL_QUERY.sub(r"\1", str(err))
+
 
 class GruenbeckCloudCoordinator(DataUpdateCoordinator[Device]):
     """Grünbeck Cloud Coordinator.
 
     Device infos (status, errors) are polled every ``scan_interval``.
     Parameters are fetched every ``parameter_interval``.
-    Each update runs status, then (if due) a realtime session, then (if due)
-    parameters, one after the other.
+    Each update runs status, then (if due) parameters, then (if due) a
+    realtime session, one after the other.
     Realtime values are fetched in short sessions every ``realtime_interval``:
     enter realtime mode, wait for the data messages, leave realtime mode again.
     The WebSocket to the Grünbeck cloud stays open between sessions and is
@@ -131,53 +140,61 @@ class GruenbeckCloudCoordinator(DataUpdateCoordinator[Device]):
         """Fetch realtime values in a short realtime session."""
         self._session_active = True
         entered = False
+        last_error: Exception | None = None
         try:
             for attempt in range(2):
                 self._realtime_data.clear()
                 self._session_types = set()
-                if self._ws_needs_reconnect():
-                    await self._close_ws()
-                if self.api.connected:
-                    entered = True
-                    await self.api.enter_sd()
-                    await self.api.refresh_sd()
-                else:
-                    # connect() opens the WebSocket and sends enter + refresh
-                    entered = True
-                    await self.api.connect()
-                    self._ws_connected_at = dt_util.utcnow()
-                    self._ws_listen_task = (
-                        self.config_entry.async_create_background_task(
-                            self.hass, self._ws_listen(), "gruenbeck-cloud-ws"
-                        )
-                    )
                 try:
+                    if self._ws_needs_reconnect():
+                        await self._close_ws()
+                    entered = True
+                    if self.api.connected:
+                        await self.api.enter_sd()
+                        await self.api.refresh_sd()
+                    else:
+                        # connect() opens the WebSocket and sends enter + refresh
+                        await self.api.connect()
+                        self._ws_connected_at = dt_util.utcnow()
+                        self._ws_listen_task = (
+                            self.config_entry.async_create_background_task(
+                                self.hass, self._ws_listen(), "gruenbeck-cloud-ws"
+                            )
+                        )
                     await asyncio.wait_for(
                         self._realtime_data.wait(), REALTIME_TIMEOUT.total_seconds()
                     )
                     return
                 except TimeoutError:
-                    # The connection may be stale: reconnect once and retry
                     self.logger.debug(
                         "No realtime data received (attempt %s)", attempt + 1
                     )
-                    await self._close_ws()
-            self.logger.warning("No realtime data received from Grünbeck cloud")
-        except (
-            PyGruenbeckCloudError,
-            PyGruenbeckCloudConnectionError,
-            PyGruenbeckCloudConnectionClosedError,
-            PyGruenbeckCloudResponseStatusError,
-        ) as err:
-            self.logger.warning("Realtime session failed: %s", err)
-            await self._close_ws()
+                    last_error = None
+                except (
+                    PyGruenbeckCloudError,
+                    PyGruenbeckCloudConnectionError,
+                    PyGruenbeckCloudConnectionClosedError,
+                    PyGruenbeckCloudResponseStatusError,
+                ) as err:
+                    self.logger.debug(
+                        "Realtime session failed (attempt %s): %s",
+                        attempt + 1,
+                        _redact(err),
+                    )
+                    last_error = err
+                # The connection may be stale or broken: reconnect once and retry
+                await self._close_ws()
+            if last_error is not None:
+                self.logger.warning("Realtime session failed: %s", _redact(last_error))
+            else:
+                self.logger.warning("No realtime data received from Grünbeck cloud")
         finally:
             self._session_active = False
             if entered and self.api.device:
                 try:
                     await self.api.leave_sd()
                 except PyGruenbeckCloudError as err:
-                    self.logger.debug("Unable to leave realtime mode: %s", err)
+                    self.logger.debug("Unable to leave realtime mode: %s", _redact(err))
 
     def _ws_needs_reconnect(self) -> bool:
         """Return True if the open WebSocket should be renewed."""
@@ -349,7 +366,7 @@ class GruenbeckCloudCoordinator(DataUpdateCoordinator[Device]):
             KeyError,
             PyGruenbeckCloudResponseStatusError,
         ) as err:
-            raise UpdateFailed(f"Unable to get data from API: {err}") from err
+            raise UpdateFailed(f"Unable to get data from API: {_redact(err)}") from err
 
         # Realtime values are optional: a failing realtime session must not
         # make the whole device unavailable (errors are handled inside).
