@@ -18,6 +18,19 @@
       }
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Abfrageintervalle",
+        "description": "Echtzeitsitzungen beschäftigen die Steuerung der Anlage. Selten halten.",
+        "data": {
+          "scan_interval": "Intervall Status/Fehler (min)",
+          "realtime_interval": "Intervall Echtzeitwerte (min, 0 = aus)",
+          "parameter_interval": "Intervall Parameter (h)"
+        }
+      }
+    }
+  },
   "services": {
     "change_settings": {
       "name": "Setzen von Einstellungen",
@@ -71,7 +84,8 @@
       },
       "mode_individual_sunday": {
         "name": "Arbeitsweise Sonntag"
-      },"regeneration_mode": {
+      },
+      "regeneration_mode": {
         "name": "Regenerationsmodus"
       },
       "water_hardness_unit": {
@@ -99,7 +113,7 @@
       "installer_email": {
         "name": "Installateur Email"
       }
-  },
+    },
     "number": {
       "raw_water_hardness": {
         "name": "Rohwasserhärte"

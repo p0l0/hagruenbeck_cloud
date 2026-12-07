@@ -181,6 +181,19 @@ https://github.com/p0l0/hagruenbeck_cloud/
 2. Search for `Grünbeck Cloud`
 4. Enter your credentials for the Grünbeck Cloud
 
+## Polling intervals
+The intervals can be changed with `Configure` on the integration:
+
+| Option | Default | Description |
+|---|---|---|
+| Status/errors interval | 5 min | Device info: errors, next regeneration, hardness, daily water/salt |
+| Realtime values interval | 5 min | Counters, flow, residual capacity, salt range (0 = off) |
+| Parameters interval | 1 h | All device settings (one request) |
+
+Each update runs the status request, the parameter request (if due) and a short realtime session (if due) one after the other. A realtime session sends `realtime/enter` and `realtime/refresh`, waits for the two data messages (`CurrSlow` and `Current`, usually within 0.5 s) and sends `realtime/leave` right away. The connection to the Grünbeck cloud stays open between sessions and is renewed every 55 minutes.
+
+Realtime sessions keep the controller of the device busy. Grünbeck support reported that too frequent queries can prevent firmware updates from being installed, so please do not choose very short intervals.
+
 ## Energy/Water Dashboard
 
 To get the real water consumption (at least for most people in Germany), you need to create a template sensor with following calculation (you need to change the sensors with your entity names):
@@ -205,7 +218,7 @@ template:
           {%- endif -%}
 ```
 
-The sensor `sensor.<device_name>_soft_water_quantity` is not being pushed regularly via WebSocket, and to avoid overloading the Grünbeck Cloud API, this sensor will only be updated every 360 seconds.
+The sensor `sensor.<device_name>_soft_water_quantity` is updated with every realtime session (default every 5 minutes, see [Polling intervals](#polling-intervals)).
 
 If you get an error about missing statistics, it's because the entity needs to collect some data, it will be gone after a while.
 

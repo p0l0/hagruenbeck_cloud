@@ -9,16 +9,29 @@ from pygruenbeck_cloud.models import Device
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelectorMode,
     selector,
 )
 
-from .const import CONF_DEVICE_ID, DOMAIN
+from .const import (
+    CONF_DEVICE_ID,
+    CONF_PARAMETER_INTERVAL,
+    CONF_REALTIME_INTERVAL,
+    CONF_SCAN_INTERVAL,
+    DEFAULT_PARAMETER_INTERVAL,
+    DEFAULT_REALTIME_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +49,12 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
     config_data: dict[str, Any] = {}
     devices: list[Device] = []
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Get the options flow for this handler."""
+        return GruenbeckCloudOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -143,6 +162,53 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         # Return info that you want to store in the config entry.
         return devices
+
+
+def _minutes(minimum: int, maximum: int, step: int) -> NumberSelector:
+    return NumberSelector(
+        NumberSelectorConfig(
+            min=minimum,
+            max=maximum,
+            step=step,
+            mode=NumberSelectorMode.BOX,
+        )
+    )
+
+
+class GruenbeckCloudOptionsFlow(OptionsFlow):
+    """Handle polling options."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Manage the polling intervals."""
+        if user_input is not None:
+            return self.async_create_entry(
+                data={key: int(value) for key, value in user_input.items()}
+            )
+
+        options = self.config_entry.options
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_SCAN_INTERVAL,
+                    default=options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+                ): _minutes(5, 240, 1),
+                vol.Required(
+                    CONF_REALTIME_INTERVAL,
+                    default=options.get(
+                        CONF_REALTIME_INTERVAL, DEFAULT_REALTIME_INTERVAL
+                    ),
+                ): _minutes(0, 1440, 5),
+                vol.Required(
+                    CONF_PARAMETER_INTERVAL,
+                    default=options.get(
+                        CONF_PARAMETER_INTERVAL, DEFAULT_PARAMETER_INTERVAL
+                    ),
+                ): _minutes(1, 168, 1),
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)
 
 
 class CannotConnect(HomeAssistantError):

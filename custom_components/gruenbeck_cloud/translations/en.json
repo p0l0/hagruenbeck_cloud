@@ -18,6 +18,19 @@
       }
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Polling intervals",
+        "description": "Realtime sessions keep the device controller busy. Keep them rare.",
+        "data": {
+          "scan_interval": "Status/errors interval (min)",
+          "realtime_interval": "Realtime values interval (min, 0 = off)",
+          "parameter_interval": "Parameters interval (h)"
+        }
+      }
+    }
+  },
   "entity": {
     "binary_sensor": {
       "has_error": {

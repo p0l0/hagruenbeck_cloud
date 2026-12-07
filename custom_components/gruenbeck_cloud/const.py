@@ -12,8 +12,27 @@ MANUFACTURER: Final = "Grünbeck Wasseraufbereitung GmbH"
 # Configuration parameter
 CONF_DEVICE_ID: Final = "device_id"
 
-# Polling update interval
-UPDATE_INTERVAL: Final = timedelta(seconds=360)
+# Options
+CONF_SCAN_INTERVAL: Final = "scan_interval"  # minutes
+CONF_REALTIME_INTERVAL: Final = "realtime_interval"  # minutes, 0 = disabled
+CONF_PARAMETER_INTERVAL: Final = "parameter_interval"  # hours
+
+DEFAULT_SCAN_INTERVAL: Final = 5
+DEFAULT_REALTIME_INTERVAL: Final = 5
+DEFAULT_PARAMETER_INTERVAL: Final = 1
+
+# Realtime ("SD") sessions keep the device controller busy streaming data.
+# After enter + refresh the device sends one "CurrSlow" message (counters)
+# and then a "Current" message (flow, residual capacity) every second.
+# Leave as soon as both types arrived. Without data after REALTIME_TIMEOUT the
+# WebSocket is reconnected and the session retried once.
+REALTIME_MESSAGE_TYPES: Final = frozenset({"CurrSlow", "Current"})
+REALTIME_TIMEOUT: Final = timedelta(seconds=10)
+# Realtime sessions run within the status update; tolerate scheduler jitter.
+REALTIME_INTERVAL_TOLERANCE: Final = timedelta(seconds=30)
+# The WebSocket stays open between sessions; its access token is valid for
+# one hour, so renew the connection before that.
+REALTIME_RECONNECT_AFTER: Final = timedelta(minutes=55)
 
 # Custom Unit of Measurement
 UNIT_OF_DH: Final = "°dH"
