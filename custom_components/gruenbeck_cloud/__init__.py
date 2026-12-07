@@ -53,8 +53,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if isinstance(coordinator, GruenbeckCloudCoordinator):
             # Disconnect open connections
             await coordinator.disconnect()
-            if coordinator.unsub:
-                coordinator.unsub()
 
         del hass.data[DOMAIN][entry.entry_id]
 
