@@ -107,6 +107,7 @@ SENSORS: tuple[GruenbeckCloudEntityDescription, ...] = (
         key="regeneration_counter",
         translation_key="regeneration_counter",
         entity_category=EntityCategory.DIAGNOSTIC,
+        state_class=SensorStateClass.TOTAL_INCREASING,
         value_fn=lambda device: device.realtime.regeneration_counter,
     ),
     # Flow rate exchanger 1 [m³/h]
@@ -246,6 +247,7 @@ SENSORS: tuple[GruenbeckCloudEntityDescription, ...] = (
         translation_key="actual_value_soft_water_hardness",
         entity_registry_enabled_default=False,
         native_unit_of_measurement=UNIT_OF_DH,
+        state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda device: device.realtime.actual_value_soft_water_hardness,
     ),
     # Capacity figure [m³x°dH]
